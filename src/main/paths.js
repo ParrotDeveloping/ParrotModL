@@ -12,6 +12,7 @@ function ensure(dir) {
 }
 
 function defaultRoot() {
+  if (process.env.PARROTMODL_DATA_ROOT) return process.env.PARROTMODL_DATA_ROOT; // test koşuları
   if (process.platform === 'win32') {
     return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.parrotmodl');
   }

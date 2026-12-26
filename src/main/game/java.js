@@ -90,17 +90,51 @@ function candidateDirs() {
 }
 
 let scanCache = null;
+/**
+ * `java -version` her Java için ayrı bir süreç açıyor (~150 ms). Sonuçları
+ * dosyanın boyutu ve değişiklik zamanıyla diske yazıyoruz; Java değişmediyse
+ * launcher'ın her açılışında yeniden sorulmuyor.
+ */
+function diskCacheFile() {
+  try {
+    return path.join(P.cache(), 'java-versions.json');
+  } catch {
+    return null;
+  }
+}
 async function scan(force = false) {
   if (scanCache && !force) return scanCache;
   const found = [];
   const seen = new Set();
+  const cf = diskCacheFile();
+  let disk = {};
+  try {
+    disk = JSON.parse(fs.readFileSync(cf, 'utf8'));
+  } catch {}
+  const next = {};
   for (const c of candidateDirs()) {
     if (c !== EXE && !fs.existsSync(c)) continue;
     const real = c === EXE ? c : path.resolve(c);
     if (seen.has(real)) continue;
     seen.add(real);
-    const v = await version(real);
-    if (v && v.major) found.push(v);
+    let sig = '';
+    try {
+      if (real !== EXE) {
+        const st = fs.statSync(real);
+        sig = st.size + ':' + Math.round(st.mtimeMs);
+      }
+    } catch {}
+    const hit = !force && sig && disk[real] && disk[real].sig === sig ? disk[real].v : null;
+    const v = hit || (await version(real));
+    if (v && v.major) {
+      found.push(v);
+      if (sig) next[real] = { sig, v };
+    }
+  }
+  if (cf) {
+    try {
+      fs.writeFileSync(cf, JSON.stringify(next));
+    } catch {}
   }
   found.sort((a, b) => b.major - a.major);
   scanCache = found;
@@ -115,21 +149,107 @@ function requiredMajor(versionJson) {
   return 8;
 }
 
-async function pick(required, manualPath) {
-  if (manualPath && fs.existsSync(manualPath)) {
-    const v = await version(manualPath);
-    if (v) return v;
-  }
-  const all = await scan();
+/**
+ * Kurulu Java'lar arasından uygun olanı seçer. Saf fonksiyon: kendi başına
+ * test edilebilsin diye listeyi dışarıdan alıyor, pick() diskten tarayıp buraya
+ * veriyor.
+ *
+ * @param {{path:string,major:number}[]} list kurulu Java sürümleri
+ * @param {number} required Minecraft'ın istediği ana sürüm
+ */
+function chooseJava(list, required, { allowHigher = true } = {}) {
+  const all = (list || []).filter((j) => j && j.major);
   const exact = all.find((j) => j.major === required);
   if (exact) return exact;
+  if (!allowHigher) return null;
   const higher = all.filter((j) => j.major > required).sort((a, b) => a.major - b.major)[0];
-  if (higher && required >= 17) return higher;
-  if (higher && required === 8 && higher.major <= 8) return higher;
+  /**
+   * Modül sistemine geçen sürümler (1.17+, Java 16 ister) daha yeni Java ile de
+   * çalışır. Eşik 17 yazılıysa Java 16 isteyen 1.17/1.17.1 profilleri sistemdeki
+   * Java 17/21'i reddeder ve Adoptium'da JRE 16 olmadığı için hiç açılmaz.
+   */
+  if (higher && required >= 16) return higher;
+  /**
+   * 1.16 ve öncesi LWJGL 2 kullanır; Java 8'den yenisinde çoğu zaman çöker.
+   * Bu yüzden burada bilerek yedek sürüm döndürmüyoruz: null dönünce çağıran
+   * taraf ya Adoptium'dan Java 8 indirir ya da kullanıcıya net bir hata verir.
+   */
   return null;
 }
 
+/**
+ * Elle seçilen Java bu Minecraft sürümüne uyuyor mu?
+ * Eskiden Ayarlar > Java'da seçilen yol HER profil için zorla kullanılıyordu:
+ * Java 21 seçilince 1.16 profilleri, Java 8 seçilince 1.21 profilleri açılmıyordu.
+ * Artık elle seçilen Java yalnız uyduğu sürümlerde kullanılıyor, diğerlerinde
+ * otomatik seçime dönülüyor.
+ */
+function manualFits(major, required) {
+  if (!major) return false;
+  /* Yalnız TAM eşleşme: "daha yenisi de olur" demek 1.20.1 Forge'a Java 25
+   * vermek demekti ve oyun çöküyordu. 1.17'nin istediği 16 yerine 17 sayılır. */
+  return major === (required === 16 ? 17 : required);
+}
+
+async function pick(required, manualPath, { allowHigher = true } = {}) {
+  if (manualPath && fs.existsSync(manualPath)) {
+    const v = await version(manualPath);
+    if (v && manualFits(v.major, required)) return v;
+  }
+  let list = await scan();
+  // önbellekteki bir Java sonradan silinmiş olabilir
+  if (list.some((j) => j.path !== EXE && !fs.existsSync(j.path))) list = await scan(true);
+  return chooseJava(list, required, { allowHigher });
+}
+
 const ADOPTIUM = 'https://api.adoptium.net/v3';
+
+/**
+ * Adoptium'da indirilebilen sürümler. Minecraft 1.17 Java 16 ister ama öyle bir
+ * JRE yayımlanmadı; gerekenden büyük en yakın sürüme yuvarlıyoruz.
+ *
+ * Liste yalnızca yedek: asıl kaynak Adoptium'un kendi "available_releases"
+ * uçtur (aşağıdaki availableMajors). Böylece Minecraft Java 25, 26 derken
+ * launcher'ı güncellemek gerekmiyor.
+ */
+const ADOPTIUM_FALLBACK = [8, 11, 17, 21, 25];
+let availableCache = null;
+let availableTime = 0;
+
+async function availableMajors() {
+  if (availableCache && Date.now() - availableTime < 6 * 60 * 60 * 1000) return availableCache;
+  try {
+    const r = await net.getJson(`${ADOPTIUM}/info/available_releases`);
+    const list = [...new Set([...(r.available_releases || []), ...(r.available_lts_releases || [])])]
+      .map(Number)
+      .filter((n) => Number.isFinite(n))
+      .sort((a, b) => a - b);
+    if (list.length) {
+      availableCache = list;
+      availableTime = Date.now();
+    }
+  } catch {}
+  return availableCache || ADOPTIUM_FALLBACK;
+}
+
+/**
+ * Hangi Java sürümü indirilmeli? Gerekenden küçüğüne asla düşmez —
+ * düşerse oyun UnsupportedClassVersionError ile açılmaz.
+ */
+function pickInstallable(required, list) {
+  const pool = (list && list.length ? list : ADOPTIUM_FALLBACK).slice().sort((a, b) => a - b);
+  const exact = pool.find((v) => v === required);
+  if (exact) return exact;
+  const higher = pool.find((v) => v > required);
+  if (higher) return higher;
+  // listede gerekenden büyüğü yoksa gerekeni doğrudan dene (yeni çıkmış olabilir)
+  return required;
+}
+
+/** Ağ gerektirmeyen, testlerde kullanılan eşleniği. */
+function installableMajor(required, list) {
+  return pickInstallable(required, list || ADOPTIUM_FALLBACK);
+}
 
 function osName() {
   return process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';
@@ -142,10 +262,15 @@ function archName() {
 async function install(major, onProgress = () => {}) {
   const extractZip = require('extract-zip');
   const dir = path.join(P.java(), `jre-${major}`);
-  const existing = path.join(dir, 'bin', EXE);
-  if (fs.existsSync(existing)) {
-    const v = await version(existing);
-    if (v) return v;
+  // Adoptium arşivi tek üst klasörle açılıyor; daha önce indirildiyse tekrar indirme
+  let inner = [];
+  try {
+    inner = fs.readdirSync(dir);
+  } catch {}
+  for (const cand of [path.join(dir, 'bin', EXE), ...inner.map((d) => path.join(dir, d, 'bin', EXE))]) {
+    if (!fs.existsSync(cand)) continue;
+    const v = await version(cand);
+    if (v && v.major === major) return v;
   }
   onProgress({ stage: 'Java sürümü sorgulanıyor', percent: 2 });
   const info = await net.getJson(
@@ -202,16 +327,37 @@ async function install(major, onProgress = () => {}) {
   return await version(bin);
 }
 
-/** Returns a java path, downloading a runtime when allowed. */
+/**
+ * Bu Minecraft sürümü için Java döndürür.
+ *
+ * Sıra: uyan elle seçilmiş Java → kurulu TAM sürüm → (otomatik indirme açıksa)
+ * tam sürümü indir → kurulu daha yeni sürüm. Tam sürümü indirmeyi daha yeni
+ * Java'ya tercih ediyoruz; eski Forge (1.17–1.20.x) Java 21+ ile çöküyordu.
+ */
 async function ensure(required, { manualPath, autoDownload = true } = {}, onProgress = () => {}) {
-  const found = await pick(required, manualPath);
-  if (found) return found;
-  if (!autoDownload) {
-    throw new Error(
-      `Java ${required} bulunamadı. Ayarlar > Java bölümünden bir yol seçin veya otomatik indirmeyi açın.`
-    );
+  // 1.17 Java 16 ister ama Java 16 JRE'si yok ve 17 sorunsuz çalışıyor
+  const want = required === 16 ? 17 : required;
+  if (manualPath && fs.existsSync(manualPath)) {
+    const v = await version(manualPath);
+    if (v && manualFits(v.major, required)) return v;
   }
-  return install(required, onProgress);
+  const exact = await pick(want, null, { allowHigher: false });
+  if (exact) return exact;
+  if (autoDownload) {
+    const target = pickInstallable(want, await availableMajors());
+    try {
+      return await install(target, onProgress);
+    } catch (e) {
+      const fallback = await pick(required, null);
+      if (fallback) return fallback;
+      throw e;
+    }
+  }
+  const any = await pick(required, null);
+  if (any) return any;
+  throw new Error(
+    `Java ${required} bulunamadı. Ayarlar > Java bölümünden bir yol seçin veya otomatik indirmeyi açın.`
+  );
 }
 
 /** javaw.exe next to java.exe (no console window on Windows) */
@@ -225,4 +371,19 @@ function totalMemoryMb() {
   return Math.floor(os.totalmem() / 1024 / 1024);
 }
 
-module.exports = { scan, version, pick, install, ensure, requiredMajor, windowless, totalMemoryMb, EXE };
+module.exports = {
+  scan,
+  version,
+  pick,
+  chooseJava,
+  manualFits,
+  install,
+  ensure,
+  requiredMajor,
+  installableMajor,
+  availableMajors,
+  ADOPTIUM_FALLBACK,
+  windowless,
+  totalMemoryMb,
+  EXE,
+};

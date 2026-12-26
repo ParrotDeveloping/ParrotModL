@@ -68,7 +68,8 @@ async function listLoaderVersions(loader, mcVersion) {
       try {
         const xml = await net.getText(NEOFORGE_META);
         const prefix = neoPrefix(mcVersion);
-        const all = parseMavenMetadata(xml).filter((v) => (prefix ? v.startsWith(prefix) : true));
+        // Önek çıkarılamadıysa liste boş kalır; hepsini göstermek yanlış sürüm seçtirir.
+        const all = prefix ? parseMavenMetadata(xml).filter((v) => v.startsWith(prefix)) : [];
         for (const v of all.reverse()) out.push({ version: v, stable: !/beta/i.test(v), label: v });
       } catch {}
       if (mcVersion === '1.20.1') {
@@ -85,13 +86,37 @@ async function listLoaderVersions(loader, mcVersion) {
   }
 }
 
-/** NeoForge versions look like 20.4.190 for MC 1.20.4 */
+/**
+ * NeoForge sürüm numarası Minecraft sürümünden türüyor:
+ *   MC 1.20.4  -> 20.4.x
+ *   MC 1.21    -> 21.0.x
+ * Minecraft 2026'da yıl tabanlı isimlendirmeye geçti (26.1, 26.3). Orada da
+ * aynı mantığı uyguluyoruz: MC 26.3 -> 26.3.x
+ *
+ * Eşleşme bulunamazsa null yerine null döndürüp TÜM sürümleri listelemek
+ * yanlıştı: kullanıcıya 1.21.1'in sürümleri 26.3 profili için gösteriliyordu.
+ * Artık bilinmeyen biçimde boş liste dönüyor.
+ */
 function neoPrefix(mc) {
-  const m = /^1\.(\d+)(?:\.(\d+))?$/.exec(mc);
+  const s = String(mc || '');
+  // klasik biçim: 1.<minor>[.<patch>]
+  let m = /^1\.(\d+)(?:\.(\d+))?$/.exec(s);
+  if (m) return `${m[1]}.${m[2] || '0'}.`;
+  // yeni biçim: <yıl>.<sürüm>[.<yama>]
+  m = /^(\d{2,})\.(\d+)(?:\.(\d+))?$/.exec(s);
+  if (m) return `${m[1]}.${m[2]}.`;
+  return null;
+}
+
+/** NeoForge sürüm numarasından Minecraft sürümünü geri üretir. */
+function neoToMcVersion(v) {
+  const m = /^(\d+)\.(\d+)\./.exec(String(v));
   if (!m) return null;
-  const minor = m[1];
-  const patch = m[2] || '0';
-  return `${minor}.${patch}.`;
+  const a = Number(m[1]);
+  const b = m[2];
+  // 20.x / 21.x gibi düşük sayılar 1.20 / 1.21 demek; 26+ yıl tabanlı şema
+  if (a >= 26) return `${a}.${b}`;
+  return `1.${a}${b === '0' ? '' : '.' + b}`;
 }
 
 /** Which Minecraft versions each loader supports (for the version picker). */
@@ -110,11 +135,10 @@ async function supportedGameVersions(loader) {
   }
   if (loader === 'neoforge') {
     const xml = await net.getText(NEOFORGE_META);
-    const versions = parseMavenMetadata(xml);
     const mcs = new Set();
-    for (const v of versions) {
-      const m = /^(\d+)\.(\d+)\./.exec(v);
-      if (m) mcs.add(`1.${m[1]}${m[2] === '0' ? '' : '.' + m[2]}`);
+    for (const v of parseMavenMetadata(xml)) {
+      const mc = neoToMcVersion(v);
+      if (mc) mcs.add(mc);
     }
     return [...mcs];
   }
@@ -157,8 +181,10 @@ async function readLocalVersion(id) {
  * Install a loader profile. Returns the version id to launch.
  * @param {(msg:string,pct?:number)=>void} log
  */
-async function installLoader({ loader, mcVersion, loaderVersion, javaPath }, log = () => {}) {
+async function installLoader({ loader, mcVersion, loaderVersion, javaPath, isCancelled }, log = () => {}) {
   if (!loader || loader === 'vanilla') return mcVersion;
+  /* Forge sürümleri her zaman "<mc>-<forge>" biçiminde; dışarıdan kısa gelirse düzelt. */
+  if (loader === 'forge') loaderVersion = await resolveForgeVersion(mcVersion, loaderVersion, log);
   const id = versionId(loader, mcVersion, loaderVersion);
   const existing = await readLocalVersion(id);
   if (existing) return id;
@@ -175,9 +201,50 @@ async function installLoader({ loader, mcVersion, loaderVersion, javaPath }, log
   }
 
   if (loader === 'forge' || loader === 'neoforge') {
-    return installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id }, log);
+    return installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id, isCancelled }, log);
   }
   throw new Error('Bilinmeyen mod loader: ' + loader);
+}
+
+/**
+ * Forge'un maven yapısında sürüm klasörü daima "<mc>-<forge>" (örneğin
+ * 1.19.2-43.5.0). CurseForge paketlerinden aktarılan profillerde yalnızca
+ * kısa kısım (43.5.0) saklanıyordu; o hâliyle indirme adresi 404 veriyor ve
+ * oyun hiç açılmıyordu. Önce maven listesinde birebir karşılığını arıyoruz,
+ * bulunmazsa mc sürümünü başına ekliyoruz.
+ */
+async function resolveForgeVersion(mcVersion, loaderVersion, log = () => {}) {
+  const v = String(loaderVersion || '').trim();
+  const guess = v ? `${mcVersion}-${v}` : '';
+
+  let all = null;
+  try {
+    all = parseMavenMetadata(await net.getText(FORGE_META));
+  } catch {
+    // Liste alınamadıysa elimizdekiyle devam: çevrimdışıyken de deneyelim.
+    return v && v.startsWith(mcVersion + '-') ? v : guess;
+  }
+
+  if (v && all.includes(v)) return v; // zaten tam sürüm
+  if (v && all.includes(guess)) return guess;
+  // bazı eski sürümlerde sonda fazladan ek var: 1.7.10-10.13.4.1614-1.7.10
+  const pref = v ? all.find((x) => x.startsWith(guess + '-')) : null;
+  if (pref) return pref;
+
+  /**
+   * Buraya düşmek, kayıtlı sürümün bu Minecraft sürümüne ait olmadığı anlamına
+   * gelir. Başlıca sebebi eski bir hatamızdı: profil oluştururken loader
+   * değiştirilince Fabric'in sürüm numarası (ör. 0.19.5) Forge profiline
+   * yazılabiliyordu. Böyle bir profili kırık bırakmak yerine o Minecraft
+   * sürümünün en yeni Forge yapısına çekiyoruz.
+   */
+  const forThisMc = all.filter((x) => x.startsWith(mcVersion + '-'));
+  if (!forThisMc.length) {
+    throw new Error(`Minecraft ${mcVersion} için Forge sürümü yok. Profilin loader'ını değiştirin.`);
+  }
+  const latest = forThisMc[forThisMc.length - 1];
+  log(`Kayıtlı Forge sürümü (${v || 'boş'}) bu sürüme uymuyor, ${latest} kullanılıyor.`);
+  return latest;
 }
 
 function forgeInstallerUrl(loader, loaderVersion) {
@@ -195,7 +262,7 @@ function forgeInstallerUrl(loader, loaderVersion) {
  * binary patching). Running the official installer in client mode is the only
  * reliable way to reproduce that, so that is what we do.
  */
-async function installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id }, log) {
+async function installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id, isCancelled }, log) {
   if (!javaPath) throw new Error('Forge/NeoForge kurulumu için Java gerekli.');
 
   // The installer expects a vanilla-launcher style directory.
@@ -231,10 +298,10 @@ async function installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id
   log(`${loader} kuruluyor (bu biraz sürebilir)...`);
   // Forge "--installClient", NeoForge'un bazı sürümleri "--install-client" bekliyor.
   try {
-    await runJava(javaPath, ['-jar', installer, '--installClient', mcDir], log);
+    await runJava(javaPath, ['-jar', installer, '--installClient', mcDir], log, isCancelled);
   } catch (e) {
     log('Alternatif kurulum parametresi deneniyor...');
-    await runJava(javaPath, ['-jar', installer, '--install-client', mcDir], log);
+    await runJava(javaPath, ['-jar', installer, '--install-client', mcDir], log, isCancelled);
   }
 
   // The installer writes versions/<id>/<id>.json - find it.
@@ -266,17 +333,42 @@ async function installForgeLike({ loader, mcVersion, loaderVersion, javaPath, id
   return found;
 }
 
-function runJava(javaPath, args, log) {
+/**
+ * Forge/NeoForge kurucusu dakikalarca sürebiliyor. Kullanıcı başlatmayı iptal
+ * ederse süreci öldürüp çıkıyoruz; yoksa "durdur"a basmak hiçbir şey yapmıyor
+ * ve oyun kurulum bitince yine açılıyordu.
+ */
+function runJava(javaPath, args, log, isCancelled) {
   return new Promise((resolve, reject) => {
     const child = spawn(javaPath, args, { cwd: P.root(), windowsHide: true });
     let err = '';
+    let cancelled = false;
+    const watch = isCancelled
+      ? setInterval(() => {
+          if (!isCancelled()) return;
+          cancelled = true;
+          clearInterval(watch);
+          try {
+            child.kill();
+          } catch {}
+        }, 400)
+      : null;
     child.stdout.on('data', (d) => log(String(d).trim().slice(0, 200)));
     child.stderr.on('data', (d) => {
       err += d;
       log(String(d).trim().slice(0, 200));
     });
-    child.on('error', reject);
+    child.on('error', (e) => {
+      if (watch) clearInterval(watch);
+      reject(e);
+    });
     child.on('close', (code) => {
+      if (watch) clearInterval(watch);
+      if (cancelled) {
+        const e = new Error('Başlatma iptal edildi.');
+        e.cancelled = true;
+        return reject(e);
+      }
       if (code === 0) resolve();
       else reject(new Error(`Kurulum başarısız (çıkış kodu ${code})\n${err.slice(-800)}`));
     });
@@ -284,11 +376,15 @@ function runJava(javaPath, args, log) {
 }
 
 module.exports = {
+  resolveForgeVersion,
+  forgeInstallerUrl,
   listLoaderVersions,
   supportedGameVersions,
   installLoader,
   versionId,
   readLocalVersion,
   writeLocalVersion,
+  neoPrefix,
+  neoToMcVersion,
   LOADERS: ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'],
 };

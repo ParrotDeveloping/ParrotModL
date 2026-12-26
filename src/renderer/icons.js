@@ -21,11 +21,20 @@
     trash: p('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"/><path d="M6 7l1 13h10l1-13"/>'),
     folder: p('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'),
     edit: p('<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/>'),
+    server: p('<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>'),
+    send: p('<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>'),
+    lock: p('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'),
+    horizon: p('<path d="M2 17h20"/><path d="M5 17a7 7 0 0114 0"/><path d="M12 6V3M5.6 8.6L3.5 6.5M18.4 8.6l2.1-2.1M6 21h12"/>'),
     copy: p('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>'),
     check: p('<path d="M4 12.5l5.5 5.5L20 7"/>'),
     x: p('<path d="M6 6l12 12M18 6L6 18"/>'),
     info: p('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="1" fill="currentColor"/>'),
     alert: p('<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="1" fill="currentColor"/>'),
+    discord: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.3 5.3A16.7 16.7 0 0 0 15.1 4l-.2.4a12.6 12.6 0 0 1 3.7 1.9 13.9 13.9 0 0 0-11.2 0A12.6 12.6 0 0 1 11.1 4.4L10.9 4A16.7 16.7 0 0 0 6.7 5.3C4.1 9.2 3.4 13 3.7 16.7a16.8 16.8 0 0 0 5.1 2.6l1.1-1.8a10.9 10.9 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 10.2 0l.4.3a10.9 10.9 0 0 1-1.7.8l1.1 1.8a16.8 16.8 0 0 0 5.1-2.6c.4-4.3-.7-8.1-2.4-11.4ZM9.5 14.4c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm5 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>',
+    brush: p('<path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L10 16.8 7.2 14z"/><path d="M7 14c-2 0-3.5 1.5-3.5 3.5 0 1.3-.5 2.3-1.5 3 2.7 0 7-1 7-4.5z"/>'),
+    checkSquare: p('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12l3 3 5-6"/>'),
+    sortAz: p('<path d="M4 6h9"/><path d="M4 12h7"/><path d="M4 18h5"/><path d="M17 5v14"/><path d="M14 16l3 3 3-3"/>'),
+    versions: p('<path d="M3 7h13"/><path d="M3 12h13"/><path d="M3 17h9"/><circle cx="19" cy="7" r="2"/><circle cx="19" cy="12" r="2"/>'),
     refresh: p('<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/>'),
     package: p('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/><path d="M12 12v9"/>'),
     grid: p('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
@@ -50,5 +59,47 @@
     power: p('<path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1011 0"/>'),
     eye: p('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
     eyeOff: p('<path d="M3 3l18 18"/><path d="M10.6 5.2A10 10 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.3 4.1M6.3 6.4A17 17 0 002 12s3.6 7 10 7a10 10 0 004.2-.9"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>'),
+
+    // --- gezinme ve pencere ---
+    back: p('<path d="M15 6l-6 6 6 6"/>'),
+    forward: p('<path d="M9 6l6 6-6 6"/>'),
+    chevronDown: p('<path d="M6 9l6 6 6-6"/>'),
+    chevronUp: p('<path d="M6 15l6-6 6 6"/>'),
+
+    // --- profil sekmeleri ---
+    file: p('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'),
+    world: p('<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3.5 9h17M3.5 15h17"/>'),
+    terminal: p('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>'),
+    share: p('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>'),
+
+    // --- ayarlar sekmeleri ---
+    language: p('<path d="M3 5h12"/><path d="M9 3v2c0 4.5-2.5 8-6 9"/><path d="M5 9c0 3 2.5 5.5 7 7"/><path d="M13 21l4-10 4 10"/><path d="M14.5 17h5"/>'),
+    monitor: p('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+    resize: p('<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'),
+
+    // --- görünüm modları ---
+    viewSm: p('<rect x="3" y="3" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="3" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="3" width="4.5" height="4.5" rx="1"/><rect x="3" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1"/>'),
+    viewMd: p('<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>'),
+    viewLg: p('<rect x="3" y="3" width="18" height="18" rx="2"/>'),
+    viewList: p('<path d="M8 6h13M8 12h13M8 18h13"/><rect x="3" y="4.6" width="2.6" height="2.8" rx="0.8"/><rect x="3" y="10.6" width="2.6" height="2.8" rx="0.8"/><rect x="3" y="16.6" width="2.6" height="2.8" rx="0.8"/>'),
+    layout: p('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>'),
+
+    // --- simge / tema ---
+    imageEdit: p('<rect x="3" y="3" width="18" height="14" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 13l-5-4-6 6"/><path d="M14 21h7M17.5 17.5v7" stroke-linecap="round"/>'),
+    themeExport: p('<path d="M12 3v11"/><path d="M8 7l4-4 4 4"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>'),
+    themeImport: p('<path d="M12 14V3"/><path d="M8 10l4 4 4-4"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/>'),
+
+    /** Marka işaretleri — resmî logolar, assets/ altında PNG olarak. */
+    modrinth: '<img src="assets/modrinth.png" alt="Modrinth">',
+    curseforge: '<img src="assets/curseforge.png" alt="CurseForge" class="mono">',
+
+    // --- profil oluşturma ---
+    sparkle: p('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z"/>'),
+    importPack: p('<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'),
+    cloud: p('<path d="M6.5 19a4.5 4.5 0 01-.5-8.97A6 6 0 0117.7 9.3 4 4 0 0118 17.9"/><path d="M12 12v7"/><path d="M9 16l3 3 3-3"/>'),
   };
+
+  /** Bir ikonu farkli boyutta kullanmak icin. */
+  window.Icons.sized = (svg, size) =>
+    String(svg).replace('<svg ', `<svg width="${size}" height="${size}" `);
 })();

@@ -1,6 +1,6 @@
-/* Ekran Görüntüleri - tüm profillerden */
+/* Ekran Görüntüleri — tüm profillerden */
 (function () {
-  const { el, toast, confirmDialog, emptyState, fmtAgo, fmtBytes, debounce, contextMenu, go } = window.UI;
+  const { el, T, toast, confirmDialog, emptyState, fmtAgo, fmtBytes, contextMenu, go } = window.UI;
   const api = window.api;
 
   let all = [];
@@ -17,19 +17,13 @@
     host.appendChild(
       el(
         'div',
-        { class: 'page-head' },
-        el(
-          'div',
-          {},
-          el('h1', { text: 'Ekran Görüntüleri' }),
-          el('p', { text: `Tüm profillerinden ${all.length} görüntü.` })
-        ),
+        { class: 'page-head bare' },
         el(
           'div',
           { class: 'head-actions' },
           el('button', {
             class: 'btn',
-            html: Icons.refresh + '<span>Yenile</span>',
+            html: Icons.refresh + `<span>${window.UI.esc(T('shots.refresh'))}</span>`,
             onClick: () => window.UI.refreshRoute(),
           })
         )
@@ -37,13 +31,7 @@
     );
 
     if (!all.length) {
-      host.appendChild(
-        emptyState(
-          Icons.image,
-          'Henüz ekran görüntüsü yok',
-          'Oyunda F2 tuşuna bastığında alınan görüntüler burada toplanır.'
-        )
-      );
+      host.appendChild(emptyState(Icons.image, T('shots.empty'), T('shots.emptyHint')));
       return;
     }
 
@@ -57,9 +45,13 @@
           paint();
         },
       },
-      el('option', { value: '', text: `Tüm profiller (${all.length})` }),
+      el('option', { value: '', text: `${T('shots.all')} (${all.length})` }),
       ...profiles.map((id) =>
-        el('option', { value: id, text: `${nameOf[id]} (${all.filter((s) => s.profileId === id).length})` })
+        el('option', {
+          value: id,
+          text: `${nameOf[id]} (${all.filter((s) => s.profileId === id).length})`,
+          selected: filterProfile === id,
+        })
       )
     );
 
@@ -67,21 +59,21 @@
     grid = el('div', { class: 'shot-grid' });
     host.appendChild(grid);
     paint();
+
+    return () => {
+      grid = null;
+    };
   }
 
   function paint() {
+    if (!grid) return;
     grid.innerHTML = '';
     const list = filterProfile ? all.filter((s) => s.profileId === filterProfile) : all;
     for (const s of list) grid.appendChild(tile(s, list));
   }
 
   function tile(s, list) {
-    const img = el('img', { loading: 'lazy', alt: s.file });
-    api.shots
-      .read(s.path)
-      .then((d) => (img.src = d))
-      .catch(() => {});
-
+    const img = el('img', { loading: 'lazy', alt: s.file, src: s.url });
     return el(
       'div',
       {
@@ -89,24 +81,20 @@
         onClick: () => lightbox(s, list),
         onContextmenu: (e) => {
           e.preventDefault();
-          contextMenu(e.clientX, e.clientY, [
-            { label: 'Büyük göster', icon: Icons.eye, onClick: () => lightbox(s, list) },
-            { label: 'Panoya kopyala', icon: Icons.copy, onClick: () => copy(s) },
-            { label: 'Farklı kaydet', icon: Icons.download, onClick: () => saveAs(s) },
-            { label: 'Klasörde göster', icon: Icons.folder, onClick: () => api.app.showItem(s.path) },
-            { label: 'Profili aç', icon: Icons.cube, onClick: () => go('profile', s.profileId) },
+          const pt = window.UI.pointerXY(e);
+          contextMenu(pt.x, pt.y, [
+            { label: T('shots.viewLarge'), icon: Icons.eye, onClick: () => lightbox(s, list) },
+            { label: T('shots.copy'), icon: Icons.copy, onClick: () => copy(s) },
+            { label: T('shots.saveAs'), icon: Icons.download, onClick: () => saveAs(s) },
+            { label: T('shots.showInFolder'), icon: Icons.folder, onClick: () => api.app.showItem(s.path) },
+            { label: T('shots.openProfile'), icon: Icons.cube, onClick: () => go('profile', s.profileId) },
             '-',
-            { label: 'Sil', icon: Icons.trash, danger: true, onClick: () => remove(s) },
+            { label: T('common.delete'), icon: Icons.trash, danger: true, onClick: () => remove(s) },
           ]);
         },
       },
       img,
-      el(
-        'div',
-        { class: 'meta' },
-        el('b', { text: s.profileName, title: s.file }),
-        el('span', { text: fmtAgo(s.time) })
-      )
+      el('div', { class: 'meta' }, el('b', { text: s.profileName, title: s.file }), el('span', { text: fmtAgo(s.time) }))
     );
   }
 
@@ -126,10 +114,23 @@
       el(
         'div',
         { class: 'lb-bar' },
-        el('button', { class: 'btn sm', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>', onClick: (e) => { e.stopPropagation(); step(-1); } }),
-        el('button', { class: 'btn sm', html: Icons.copy + '<span>Kopyala</span>', onClick: (e) => { e.stopPropagation(); copy(list[index]); } }),
-        el('button', { class: 'btn sm', html: Icons.download + '<span>Kaydet</span>', onClick: (e) => { e.stopPropagation(); saveAs(list[index]); } }),
-        el('button', { class: 'btn sm', html: Icons.folder, title: 'Klasörde göster', onClick: (e) => { e.stopPropagation(); api.app.showItem(list[index].path); } }),
+        el('button', { class: 'btn sm', html: Icons.back, onClick: (e) => (e.stopPropagation(), step(-1)) }),
+        el('button', {
+          class: 'btn sm',
+          html: Icons.copy + `<span>${window.UI.esc(T('shots.copy'))}</span>`,
+          onClick: (e) => (e.stopPropagation(), copy(list[index])),
+        }),
+        el('button', {
+          class: 'btn sm',
+          html: Icons.download + `<span>${window.UI.esc(T('shots.saveAs'))}</span>`,
+          onClick: (e) => (e.stopPropagation(), saveAs(list[index])),
+        }),
+        el('button', {
+          class: 'btn sm',
+          html: Icons.folder,
+          title: T('shots.showInFolder'),
+          onClick: (e) => (e.stopPropagation(), api.app.showItem(list[index].path)),
+        }),
         el('button', {
           class: 'btn sm danger',
           html: Icons.trash,
@@ -144,14 +145,14 @@
             }
           },
         }),
-        el('button', { class: 'btn sm', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>', onClick: (e) => { e.stopPropagation(); step(1); } })
+        el('button', { class: 'btn sm', html: Icons.forward, onClick: (e) => (e.stopPropagation(), step(1)) })
       )
     );
 
     function show() {
       const cur = list[index];
       caption.textContent = `${cur.profileName} · ${cur.file} · ${fmtBytes(cur.size)}`;
-      api.shots.read(cur.path).then((d) => (img.src = d));
+      img.src = cur.url;
     }
     function step(d) {
       index = (index + d + list.length) % list.length;
@@ -176,27 +177,27 @@
 
   async function copy(s) {
     await api.shots.copy(s.path);
-    toast('Panoya kopyalandı.', 'ok');
+    toast(T('shots.copied'), 'ok');
   }
 
   async function saveAs(s) {
     const p = await api.shots.saveAs(s.path);
-    if (p) toast('Kaydedildi.', 'ok');
+    if (p) toast(T('shots.saved'), 'ok');
   }
 
   async function remove(s) {
     const ok = await confirmDialog({
-      title: 'Ekran görüntüsünü sil',
-      message: s.file + ' kalıcı olarak silinecek.',
-      confirmText: 'Sil',
+      title: T('common.delete'),
+      message: T('shots.deleteConfirm', { name: s.file }),
+      confirmText: T('common.delete'),
       danger: true,
     });
     if (!ok) return false;
     try {
       await api.shots.remove(s.id);
       all = all.filter((x) => x.id !== s.id);
-      if (grid) paint();
-      toast('Silindi.', 'ok');
+      paint();
+      toast(T('shots.deleted'), 'ok');
       return true;
     } catch (e) {
       toast(e.message, 'err');

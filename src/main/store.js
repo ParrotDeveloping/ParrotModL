@@ -22,13 +22,23 @@ function writeJson(file, data) {
 
 const DEFAULT_SETTINGS = {
   // görünüm
-  accent: '#2f7bff',
-  theme: 'dark', // dark | midnight | light
+  theme: 'original', // black | oled | white | original | hacker | dracula | nord | custom
+  // senkronize: hangi profilden hangi ayarlar çekilsin (elle tetiklenir)
+  sync: { source: '', gameOptions: false, servers: false, resourcePacks: false, commandHistory: false, hotbars: false },
   bgImage: '',
+  bgOpacity: 20,
   compactCards: false,
   animations: true,
-  fontScale: 100,
-  language: 'tr',
+  blurEffects: true,
+  shadows: true,
+  gradients: true,
+  lowSpec: false,
+  /** Arayüz ölçeği (%). Yazı boyutu yerine her şeyi birlikte ölçekler. */
+  uiScale: 100,
+  /** İlk kurulumda İngilizce; main.js Windows dili Türkçeyse tr'ye çeviriyor. */
+  language: 'en',
+  // Özel temada tek tek değiştirilen renkler ({ '--bg': '#101014', ... })
+  customColors: {},
   // oyun
   dataDir: '',
   javaPath: '',
@@ -40,15 +50,31 @@ const DEFAULT_SETTINGS = {
   afterLaunch: 'minimize', // minimize | close | keep
   showConsole: false,
   autoJava: true,
+  /** Oyun çalışırken pencere kapatılırsa uygulamadan çıkma, gizle. */
+  closeToTray: false,
   // içerik
   downloadConcurrency: 8,
   curseforgeKey: '',
   defaultProvider: 'both', // modrinth | curseforge | both
   showSnapshots: false,
+  autoUpdateCheck: false,
   // hesap
   // ParrotModL'ün kendi Azure uygulama kimliği. Gizli bir değer değildir:
   // açık istemci (public client) akışında her launcher bunu dağıtır.
-  msClientId: '45456fc3-3626-4845-9d06-96b2e920c052',
+  /**
+   * Microsoft girişi için Azure uygulama kimliği. Varsayılan olarak BOŞ.
+   * Burada eskiden birinci taraf (Microsoft'a ait) bir kimlik duruyordu;
+   * Microsoft bu kimliklere kullanıcı onayı vermiyor ve giriş ekranı
+   * "yükleniyor"da takılı kalıyordu. Kullanıcı kendi kaydettiği kimliği
+   * Ayarlar > Hesap bölümünden giriyor.
+   */
+  msClientId: '',
+  // kaydedilen özel temalar: [{ id, name, colors, bgImage, bgOpacity }]
+  savedThemes: [],
+  activeSavedTheme: '',
+  // Discord durum paylaşımı (Rich Presence)
+  discordRpc: true,
+  discordShowProfile: true,
 };
 
 class Store {

@@ -53,8 +53,11 @@ async function getVersionJson(id) {
   const m = await getManifest();
   const entry = m.versions.find((v) => v.id === id);
   if (!entry) throw new Error(`Minecraft sürümü bulunamadı: ${id}`);
-  const json = await net.getJson(entry.url);
-  await fsp.writeFile(file, JSON.stringify(json, null, 2));
+  // Mojang'ın dosyası olduğu gibi (baytı baytına) kaydedilir: Horizon gibi
+  // araçlar SHA-1 ile doğruluyor, yeniden biçimlendirmek bunu bozuyordu
+  const raw = await net.getText(entry.url);
+  const json = JSON.parse(raw);
+  await fsp.writeFile(file, raw);
   return json;
 }
 
@@ -222,11 +225,14 @@ async function planAssets(version) {
   await net.download({ url: idx.url, dest: indexFile, sha1: idx.sha1, size: idx.size });
   const json = JSON.parse(await fsp.readFile(indexFile, 'utf8'));
   const downloads = [];
+  // klasör yolu bir kez: P.assetObjects() her çağrıda mkdir yapıyor, binlerce
+  // asset için bu tek başına her açılışa ~1,3 sn ekliyordu
+  const objectsDir = P.assetObjects();
   for (const [name, obj] of Object.entries(json.objects || {})) {
     const sub = obj.hash.slice(0, 2);
     downloads.push({
       url: `${RESOURCES}/${sub}/${obj.hash}`,
-      dest: path.join(P.assetObjects(), sub, obj.hash),
+      dest: path.join(objectsDir, sub, obj.hash),
       sha1: obj.hash,
       size: obj.size,
       assetName: name,
@@ -235,7 +241,18 @@ async function planAssets(version) {
   return { downloads, index: json, indexId: idx.id, legacy: !!(json.map_to_resources || version.assets === 'pre-1.6') };
 }
 
+/** Mojang'ın sürüm JSON'unun bozulmamış kopyası (SHA-1 doğrulanmış) ve yolu. */
+async function pristineVersionJson(id, destDir) {
+  const m = await getManifest();
+  const entry = m.versions.find((v) => v.id === id);
+  if (!entry) throw new Error(`Minecraft sürümü bulunamadı: ${id}`);
+  const dest = path.join(destDir, `${id}.json`);
+  await net.download({ url: entry.url, dest, sha1: entry.sha1 || null });
+  return dest;
+}
+
 module.exports = {
+  pristineVersionJson,
   MANIFEST,
   getManifest,
   listVersions,

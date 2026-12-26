@@ -125,14 +125,56 @@ function sha1File(file) {
   });
 }
 
+/**
+ * Doğrulanmış dosya önbelleği. Her oyun açılışında binlerce asset ve
+ * kütüphanenin SHA-1'i baştan hesaplanıyordu; açılışı en çok yavaşlatan şey
+ * buydu. Bir dosya bir kez doğrulanınca boyutu ve değişiklik zamanıyla
+ * birlikte not ediliyor; ikisi de aynıysa tekrar okunmuyor.
+ */
+let verified = null;
+let verifiedFile = null;
+let verifiedDirty = false;
+let verifiedTimer = null;
+function verifiedMap() {
+  if (verified) return verified;
+  verified = new Map();
+  try {
+    verifiedFile = path.join(require('./paths').cache(), 'verified-files.json');
+    const j = JSON.parse(fs.readFileSync(verifiedFile, 'utf8'));
+    for (const [k, v] of Object.entries(j)) verified.set(k, v);
+  } catch {}
+  return verified;
+}
+function saveVerifiedSoon() {
+  verifiedDirty = true;
+  if (verifiedTimer) return;
+  verifiedTimer = setTimeout(() => {
+    verifiedTimer = null;
+    if (!verifiedDirty || !verifiedFile) return;
+    verifiedDirty = false;
+    try {
+      fs.writeFileSync(verifiedFile, JSON.stringify(Object.fromEntries(verified)));
+    } catch {}
+  }, 1500);
+}
+function rememberVerified(dest, st, sha1) {
+  verifiedMap().set(dest, [st.size, Math.round(st.mtimeMs), String(sha1).toLowerCase()]);
+  saveVerifiedSoon();
+}
+
 async function fileOk(dest, sha1, size) {
   try {
     const st = await fsp.stat(dest);
     if (!st.isFile() || st.size === 0) return false;
     if (size && st.size !== size) return false;
     if (sha1) {
-      const got = await sha1File(dest);
-      return got.toLowerCase() === String(sha1).toLowerCase();
+      const want = String(sha1).toLowerCase();
+      const v = verifiedMap().get(dest);
+      if (v && v[0] === st.size && v[1] === Math.round(st.mtimeMs) && v[2] === want) return true;
+      const got = (await sha1File(dest)).toLowerCase();
+      if (got !== want) return false;
+      rememberVerified(dest, st, want);
+      return true;
     }
     return true;
   } catch {
@@ -210,6 +252,9 @@ async function download(spec, onChunk) {
       if (sha1) {
         const got = await sha1File(dest);
         if (got.toLowerCase() !== String(sha1).toLowerCase()) throw new Error('Hash uyuşmadı: ' + dest);
+        try {
+          rememberVerified(dest, await fsp.stat(dest), sha1);
+        } catch {}
       }
       return { dest, skipped: false };
     } catch (e) {

@@ -88,6 +88,8 @@ async function search(opts = {}) {
   };
 }
 
+const CLASS_TO_TYPE = { 6: 'mod', 4471: 'modpack', 12: 'resourcepack', 6552: 'shader', 17: 'world', 6945: 'datapack' };
+
 function normalizeMod(m, type) {
   const loaders = new Set();
   for (const f of m.latestFilesIndexes || []) {
@@ -109,7 +111,8 @@ function normalizeMod(m, type) {
     categories: (m.categories || []).map((c) => c.name),
     loaders: [...loaders],
     gameVersions: [...gv],
-    projectType: type || 'mod',
+    classId: m.classId != null ? m.classId : null,
+    projectType: type || CLASS_TO_TYPE[m.classId] || 'mod',
     updated: m.dateModified,
     url: (m.links && m.links.websiteUrl) || `https://www.curseforge.com/minecraft/mc-mods/${m.slug}`,
     gallery: (m.screenshots || []).map((s) => ({ url: s.url, title: s.title })),
@@ -202,11 +205,85 @@ async function getFilesBulk(fileIds) {
   return (res.data || []).map(normalizeFile);
 }
 
+/**
+ * CurseForge'un dosya parmak izi: MurmurHash2 (seed 1), ama hash'ten önce
+ * boşluk karakterleri (9, 10, 13, 32) atılıyor. Bu, CurseForge'un kendi
+ * istemcisinin kullandığı algoritmanın aynısı; başka türlü eşleşme olmuyor.
+ */
+function murmurFingerprint(buf) {
+  // boşlukları ele
+  let len = 0;
+  const data = Buffer.allocUnsafe(buf.length);
+  for (let i = 0; i < buf.length; i++) {
+    const b = buf[i];
+    if (b === 9 || b === 10 || b === 13 || b === 32) continue;
+    data[len++] = b;
+  }
+
+  const m = 0x5bd1e995;
+  const r = 24;
+  let h = (1 ^ len) >>> 0;
+  let i = 0;
+
+  const mul = (a, b) => {
+    // 32-bit çarpma taşmadan
+    const al = a & 0xffff;
+    const ah = a >>> 16;
+    return (((al * b) >>> 0) + ((((ah * b) & 0xffff) << 16) >>> 0)) >>> 0;
+  };
+
+  while (len - i >= 4) {
+    let k = (data[i] | (data[i + 1] << 8) | (data[i + 2] << 16) | (data[i + 3] << 24)) >>> 0;
+    k = mul(k, m);
+    k = (k ^ (k >>> r)) >>> 0;
+    k = mul(k, m);
+    h = mul(h, m);
+    h = (h ^ k) >>> 0;
+    i += 4;
+  }
+
+  const left = len - i;
+  if (left === 3) h = (h ^ (data[i + 2] << 16)) >>> 0;
+  if (left >= 2) h = (h ^ (data[i + 1] << 8)) >>> 0;
+  if (left >= 1) {
+    h = (h ^ data[i]) >>> 0;
+    h = mul(h, m);
+  }
+
+  h = (h ^ (h >>> 13)) >>> 0;
+  h = mul(h, m);
+  h = (h ^ (h >>> 15)) >>> 0;
+  return h >>> 0;
+}
+
+/** Parmak izlerini CurseForge'a sorar; eşleşenleri döner. */
+async function matchFingerprints(fingerprints) {
+  if (!fingerprints.length) return [];
+  const res = await net.postJson(base() + '/fingerprints', { fingerprints }, { headers: headers() });
+  const matches = (res.data && res.data.exactMatches) || [];
+  return matches.map((m) => ({
+    fingerprint: (m.file && m.file.fileFingerprint) || 0,
+    projectId: m.id || (m.file && m.file.modId),
+    fileId: m.file && m.file.id,
+    url: (m.file && m.file.downloadUrl) || '',
+    fileName: m.file && m.file.fileName,
+  }));
+}
+
 async function getModsBulk(modIds) {
   if (!modIds.length) return [];
   const url = base() + '/mods';
   const res = await net.postJson(url, { modIds: modIds.map((n) => Number(n)) }, { headers: headers() });
   return (res.data || []).map((m) => normalizeMod(m, null));
+}
+
+/** Bir içerik türü için CurseForge kategorileri (etiketler). */
+async function categories(type = 'mod') {
+  const classId = CLASS[type] != null ? CLASS[type] : CLASS.mod;
+  const data = await call('/categories', { gameId: GAME_ID, classId });
+  return (data.data || [])
+    .filter((c) => c.id !== classId)
+    .map((c) => ({ id: String(c.id), name: c.name, icon: c.iconUrl || '' }));
 }
 
 async function bestVersion(modId, { loader, gameVersion } = {}) {
@@ -219,6 +296,7 @@ async function bestVersion(modId, { loader, gameVersion } = {}) {
 
 module.exports = {
   CLASS,
+  CLASS_TO_TYPE,
   LOADER,
   GAME_ID,
   setApiKey,
@@ -229,5 +307,8 @@ module.exports = {
   getVersion,
   getFilesBulk,
   getModsBulk,
+  murmurFingerprint,
+  matchFingerprints,
   bestVersion,
+  categories,
 };

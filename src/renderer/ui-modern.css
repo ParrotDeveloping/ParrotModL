@@ -1,0 +1,416 @@
+/* =====================================================================
+ * MODERN ARAYÜZ (v1.7.1'den beri varsayılan)
+ * <html data-ui="modern"> ile devreye girer. Renkler temadan gelir
+ * (Orijinal, Özel temalar dahil); burada biçim, derinlik, boşluk ve
+ * hareket tanımlanıyor. Kaldırmak için index.html'deki işaret silinir.
+ * ===================================================================== */
+:root[data-ui='modern'] {
+  --radius: 16px;
+  --radius-sm: 11px;
+  --radius-lg: 22px;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --lift: 0 14px 34px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --edge: color-mix(in srgb, var(--text) 7%, transparent);
+  --edge-hi: color-mix(in srgb, var(--text) 13%, transparent);
+  --glass: color-mix(in srgb, var(--surface) 78%, transparent);
+  --glow: color-mix(in srgb, var(--accent) 38%, transparent);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-ui='modern'] body {
+  font-family: var(--font);
+  letter-spacing: 0.1px;
+}
+
+/* ---------- arka plan: hafif vurgu ışığı ---------- */
+:root[data-ui='modern'] #main {
+  background:
+    radial-gradient(900px 420px at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    radial-gradient(700px 380px at 100% 100%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%);
+}
+:root[data-ui='modern'] #titlebar {
+  background: color-mix(in srgb, var(--bg-2) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
+:root[data-ui='modern'] .tb-running,
+:root[data-ui='modern'] .tb-update:not(.avail) {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border-color: var(--edge);
+}
+
+/* ---------- kenar çubuğu ---------- */
+:root[data-ui='modern'] .rail-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.18s var(--ease);
+}
+:root[data-ui='modern'] .rail-btn:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  transform: translateY(-1px);
+}
+:root[data-ui='modern'] .rail-btn.active {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 14%, transparent));
+  color: var(--text);
+  box-shadow: 0 6px 18px -6px var(--glow), inset 0 1px 0 var(--edge-hi);
+}
+/* Düğme 42 px ve 60 px'lik çubukta ortalı: sol kenara (9 px) tam yaslanır,
+   dikeyde düğmenin ortasında durur */
+:root[data-ui='modern'] .rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 22px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* ---------- düğmeler ---------- */
+:root[data-ui='modern'] .btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge);
+  transition: transform 0.16s var(--ease), background 0.16s var(--ease), border-color 0.16s, box-shadow 0.16s;
+}
+:root[data-ui='modern'] .btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--edge-hi);
+  transform: translateY(-1px);
+}
+:root[data-ui='modern'] .btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+:root[data-ui='modern'] .btn.primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));
+  border-color: transparent;
+  box-shadow: 0 8px 20px -8px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+:root[data-ui='modern'] .btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), color-mix(in srgb, var(--accent) 92%, #fff));
+  box-shadow: 0 12px 26px -8px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+:root[data-ui='modern'] .btn.sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+:root[data-ui='modern'] .btn.icon {
+  width: 38px;
+  padding: 0;
+}
+:root[data-ui='modern'] .btn.ghost {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+
+/* ---------- kartlar ve satırlar ---------- */
+:root[data-ui='modern'] .card,
+:root[data-ui='modern'] .inst-card,
+:root[data-ui='modern'] .result-card,
+:root[data-ui='modern'] .row-item,
+:root[data-ui='modern'] .srv-card,
+:root[data-ui='modern'] .atr-hero,
+:root[data-ui='modern'] .atr-stat,
+:root[data-ui='modern'] .atr-nav,
+:root[data-ui='modern'] .skin-tile,
+:root[data-ui='modern'] .pack-banner,
+:root[data-ui='modern'] .theme-card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 100%, var(--text) 2%), var(--surface));
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent), 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+:root[data-ui='modern'] .card {
+  border-radius: var(--radius);
+  padding: 18px;
+}
+:root[data-ui='modern'] .inst-card,
+:root[data-ui='modern'] .result-card,
+:root[data-ui='modern'] .srv-card,
+:root[data-ui='modern'] .skin-tile {
+  border-radius: var(--radius);
+  transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease), border-color 0.22s;
+}
+:root[data-ui='modern'] .inst-card:hover,
+:root[data-ui='modern'] .result-card:hover,
+:root[data-ui='modern'] .srv-card:hover,
+:root[data-ui='modern'] .skin-tile:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--edge));
+  box-shadow: var(--lift), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+:root[data-ui='modern'] .row-item {
+  border-radius: 13px;
+  padding: 11px 14px;
+}
+:root[data-ui='modern'] .row-item:hover {
+  border-color: var(--edge-hi);
+}
+
+/* profil kartı: resim taşan köşelerle, altında yumuşak geçiş */
+:root[data-ui='modern'] .card-art {
+  border-radius: 13px;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.6);
+}
+:root[data-ui='modern'] .inst-card .card-body b,
+:root[data-ui='modern'] .inst-card .nm {
+  font-family: var(--display);
+}
+:root[data-ui='modern'] .card-play {
+  box-shadow: 0 10px 22px -6px var(--glow);
+}
+
+/* ---------- sekmeler: çizgi yerine kapsül ---------- */
+:root[data-ui='modern'] .tabs {
+  border-bottom: 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border: 1px solid var(--edge);
+  width: fit-content;
+  max-width: 100%;
+}
+:root[data-ui='modern'] .tab {
+  border-bottom: 0;
+  margin-bottom: 0;
+  border-radius: 10px;
+  padding: 8px 15px;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+}
+:root[data-ui='modern'] .tab:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+:root[data-ui='modern'] .tab.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--edge-hi), 0 4px 14px -6px var(--glow);
+}
+
+/* ---------- giriş alanları ---------- */
+:root[data-ui='modern'] .input,
+:root[data-ui='modern'] .select,
+:root[data-ui='modern'] input.input,
+:root[data-ui='modern'] .search-box input {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  border: 1px solid var(--edge);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+:root[data-ui='modern'] .input:focus,
+:root[data-ui='modern'] .select:focus,
+:root[data-ui='modern'] .search-box input:focus {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+
+/* ---------- çipler, süzgeçler, seçiciler ---------- */
+:root[data-ui='modern'] .chip {
+  border-radius: 7px;
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+:root[data-ui='modern'] .fchip {
+  border-color: var(--edge);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  transition: all 0.16s var(--ease);
+}
+:root[data-ui='modern'] .fchip.on {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--text);
+  box-shadow: 0 4px 12px -6px var(--glow);
+}
+:root[data-ui='modern'] .seg {
+  border-radius: 13px;
+  border-color: var(--edge);
+  padding: 4px;
+}
+:root[data-ui='modern'] .seg button {
+  border-radius: 9px;
+}
+:root[data-ui='modern'] .seg button.active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+/* ---------- başlıklar ---------- */
+:root[data-ui='modern'] h1,
+:root[data-ui='modern'] h2,
+:root[data-ui='modern'] .card h3,
+:root[data-ui='modern'] .atr-id h1 {
+  font-family: var(--display);
+  letter-spacing: -0.2px;
+}
+
+/* ---------- açılır pencereler ---------- */
+:root[data-ui='modern'] .overlay {
+  background: rgba(3, 6, 12, 0.55);
+  backdrop-filter: blur(8px) saturate(120%);
+}
+:root[data-ui='modern'] .modal {
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 96%, var(--text) 4%), var(--surface));
+  border: 1px solid var(--edge-hi);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--edge-hi);
+}
+:root[data-ui='modern'] .modal-head,
+:root[data-ui='modern'] .modal-foot {
+  border-color: var(--edge);
+}
+:root[data-ui='modern'] .ctx {
+  border-radius: 14px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  border-color: var(--edge-hi);
+  box-shadow: var(--lift);
+}
+:root[data-ui='modern'] .ctx button {
+  border-radius: 9px;
+}
+
+/* ---------- ilerleme çubukları ---------- */
+:root[data-ui='modern'] .bar {
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+:root[data-ui='modern'] .bar i {
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #fff));
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* ---------- kaydırma çubuğu ---------- */
+:root[data-ui='modern'] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+:root[data-ui='modern'] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ---------- sunucu sayfası ---------- */
+:root[data-ui='modern'] .atr-hero {
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(500px 200px at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 100%, var(--text) 2%), var(--surface));
+}
+:root[data-ui='modern'] .atr-hero.st-running {
+  background:
+    radial-gradient(500px 200px at 50% 0%, color-mix(in srgb, var(--green) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 100%, var(--text) 2%), var(--surface));
+}
+:root[data-ui='modern'] .btn.atr-start.go {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 85%, #fff), var(--green));
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--green) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* =====================================================================
+ * Daha belirgin modern dokunuşlar
+ * ===================================================================== */
+:root[data-ui='modern'] #main {
+  background:
+    radial-gradient(1000px 520px at -5% -10%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 65%),
+    radial-gradient(800px 460px at 105% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
+    radial-gradient(600px 300px at 60% 40%, color-mix(in srgb, var(--purple, #a377ff) 4%, transparent), transparent 70%);
+}
+:root[data-ui='modern'] .view {
+  padding-top: 30px;
+}
+
+/* profil kartları: kenarsız görsel, yazılar görselin altında */
+:root[data-ui='modern'] .instance-grid:not([data-view='list']) .inst-card {
+  border-radius: 20px;
+  overflow: hidden;
+}
+:root[data-ui='modern'] .instance-grid:not([data-view='list']) .card-art {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-ui='modern'] .instance-grid:not([data-view='list']) .card-art img {
+  transition: transform 0.45s var(--ease);
+}
+:root[data-ui='modern'] .instance-grid:not([data-view='list']) .inst-card:hover .card-art img {
+  transform: scale(1.06);
+}
+:root[data-ui='modern'] .instance-grid:not([data-view='list']) .card-body {
+  padding: 11px 14px 13px;
+}
+:root[data-ui='modern'] .card-body .ttl {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 750;
+}
+:root[data-ui='modern'] .card-body .meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* profil sayfası: büyük üst bant */
+:root[data-ui='modern'] .inst-header {
+  position: relative;
+  padding: 24px 26px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  background:
+    radial-gradient(520px 240px at 0% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    linear-gradient(135deg, color-mix(in srgb, var(--surface-2) 90%, transparent), color-mix(in srgb, var(--surface) 90%, transparent));
+  box-shadow: inset 0 1px 0 var(--edge-hi), 0 10px 30px -14px rgba(0, 0, 0, 0.6);
+}
+:root[data-ui='modern'] .inst-header .art {
+  width: 92px;
+  height: 92px;
+  border-radius: 22px;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--edge-hi);
+}
+:root[data-ui='modern'] .inst-header h1 {
+  font-size: 28px;
+  font-weight: 800;
+}
+
+/* listelerdeki simgeler */
+:root[data-ui='modern'] .content-row > img,
+:root[data-ui='modern'] .content-row > .ph {
+  border-radius: 10px;
+}
+:root[data-ui='modern'] .result-card .ic {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.7);
+}
+:root[data-ui='modern'] .result-card {
+  padding: 16px;
+  border-radius: 18px;
+}
+:root[data-ui='modern'] .result-head .t {
+  font-family: var(--display);
+  font-size: 16px;
+}
+
+/* kenar çubuğu: cam görünümü */
+:root[data-ui='modern'] #sidebar {
+  background: color-mix(in srgb, var(--bg-2) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+/* Keşfet: arama kutusu ile kapsül sekmeler birbirine yapışmasın */
+:root[data-ui='modern'] .toolbar + .tabs {
+  margin-top: 12px;
+}

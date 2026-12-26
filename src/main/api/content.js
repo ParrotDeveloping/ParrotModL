@@ -16,18 +16,36 @@ function provider(name) {
 async function search(opts = {}) {
   const which = opts.provider || 'both';
   const limit = opts.limit || 20;
+
+  // Etiketler her iki sitede farklı çalışıyor: Modrinth isimle (facet),
+  // CurseForge sayısal kategori kimliğiyle filtreliyor.
+  const tags = opts.tags || {};
+  const mrOpts = { ...opts, categories: tags.modrinth || [] };
+  const cfOpts = { ...opts, categoryId: (tags.curseforge || [])[0] || null };
+
+  /* CurseForge dizin+sayfa toplamını 10.000 ile sınırlıyor; ötesini istemeyelim. */
+  const MAX_INDEX = 10000;
+  const page = Math.max(0, Math.floor((opts.offset || 0) / limit));
+
   if (which !== 'both') {
-    const r = await provider(which).search(opts);
-    return { total: r.total, hits: r.hits, errors: [] };
+    const r = await provider(which).search(which === 'modrinth' ? mrOpts : cfOpts);
+    const pages = Math.max(1, Math.min(Math.ceil((r.total || 0) / limit), Math.floor(MAX_INDEX / limit)));
+    return { total: r.total, pages, page, hits: r.hits, errors: [] };
   }
+  /**
+   * İki kaynak birlikteyken her birinden sayfa başına yarım sayfa istiyoruz.
+   * Eskiden her ikisine de ortak "offset" gidiyordu; kaydırma 20 ilerlerken her
+   * kaynaktan 10 sonuç geldiği için her kaynağın sonuçlarının yarısı atlanıyordu.
+   */
   const half = Math.max(5, Math.ceil(limit / 2));
+  const providerOffset = page * half;
   const errors = [];
   const [a, b] = await Promise.all([
-    modrinth.search({ ...opts, limit: half }).catch((e) => {
+    modrinth.search({ ...mrOpts, limit: half, offset: providerOffset }).catch((e) => {
       errors.push({ provider: 'modrinth', message: e.message });
       return { total: 0, hits: [] };
     }),
-    curseforge.search({ ...opts, limit: half }).catch((e) => {
+    curseforge.search({ ...cfOpts, limit: half, offset: providerOffset }).catch((e) => {
       errors.push({ provider: 'curseforge', message: e.message });
       return { total: 0, hits: [] };
     }),
@@ -39,11 +57,33 @@ async function search(opts = {}) {
     if (a.hits[i]) hits.push(a.hits[i]);
     if (b.hits[i]) hits.push(b.hits[i]);
   }
-  return { total: (a.total || 0) + (b.total || 0), hits, errors };
+  const pagesOf = (t) => Math.ceil((t || 0) / half);
+  const pages = Math.max(1, Math.min(Math.max(pagesOf(a.total), pagesOf(b.total)), Math.floor(MAX_INDEX / half)));
+  return { total: (a.total || 0) + (b.total || 0), pages, page, hits, errors };
 }
 
 function getProject(source, id) {
   return provider(source).getProject(id);
+}
+
+/**
+ * Arama filtrelerinde kullanılacak etiketler. Modrinth ve CurseForge'un kendi
+ * kategori listeleri çekilip kaynağıyla birlikte döner.
+ */
+async function categories(type = 'mod') {
+  const out = { modrinth: [], curseforge: [] };
+  const [mr, cf] = await Promise.allSettled([modrinth.categories(), curseforge.categories(type)]);
+  if (mr.status === 'fulfilled') {
+    out.modrinth = (mr.value || [])
+      .filter((c) => !c.project_type || c.project_type === type)
+      .filter((c) => c.header !== 'resolutions' && c.header !== 'performance impact')
+      .map((c) => ({ id: c.name, name: c.name, header: c.header || '' }));
+    // aynı isimli kategoriler birden çok başlıkta gelebiliyor
+    const seen = new Set();
+    out.modrinth = out.modrinth.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+  }
+  if (cf.status === 'fulfilled') out.curseforge = cf.value || [];
+  return out;
 }
 
 function getVersions(source, id, opts) {
@@ -98,4 +138,4 @@ async function resolveWithDependencies(source, version, { loader, gameVersion, m
   return { root: version, deps, missing };
 }
 
-module.exports = { search, getProject, getVersions, bestVersion, resolveWithDependencies, provider };
+module.exports = { search, getProject, getVersions, bestVersion, resolveWithDependencies, provider, categories };

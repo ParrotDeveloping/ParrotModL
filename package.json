@@ -1,7 +1,7 @@
 {
   "name": "parrotmodl",
   "productName": "ParrotModL",
-  "version": "1.0.2",
+  "version": "1.7.2",
   "description": "ParrotModL - Modern Minecraft mod launcher (Modrinth & CurseForge)",
   "main": "src/main/main.js",
   "author": {
@@ -13,6 +13,7 @@
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64",
     "dist:dir": "electron-builder --win --dir --x64",
+    "dist:linux": "electron-builder --linux --x64 --config build/linux/electron-builder.js",
     "postinstall": "echo skip"
   },
   "dependencies": {
@@ -50,6 +51,22 @@
       "icon": "build/icon.ico",
       "artifactName": "ParrotModL-Setup-${version}.${ext}"
     },
+    "fileAssociations": [
+      {
+        "ext": "pmlpack",
+        "name": "ParrotModL Pack",
+        "description": "ParrotModL mod paketi",
+        "icon": "build/icon.ico",
+        "role": "Editor"
+      },
+      {
+        "ext": "mrpack",
+        "name": "Modrinth Pack",
+        "description": "Modrinth mod paketi",
+        "icon": "build/icon.ico",
+        "role": "Editor"
+      }
+    ],
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -63,6 +80,12 @@
       "installerHeaderIcon": "build/icon.ico",
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
+      "multiLanguageInstaller": true,
+      "displayLanguageSelector": true,
+      "installerLanguages": [
+        "tr_TR",
+        "en_US"
+      ],
       "language": "1055"
     }
   }

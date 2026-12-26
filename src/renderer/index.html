@@ -1,27 +1,58 @@
 <!doctype html>
-<html lang="tr" data-theme="dark">
+<html lang="en" data-theme="black" data-ui="modern">
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:;"
+      content="default-src 'self'; img-src 'self' data: https: pml:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https: pml:; frame-src 'self';"
     />
     <title>ParrotModL</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="ui-modern.css" />
   </head>
   <body>
+    <!-- açılış ekranı: her şey yüklenene kadar görünür, sonra boot.js kaldırır -->
+    <div id="splash">
+      <div class="sp-glow"></div>
+      <div class="sp-box">
+        <img class="sp-logo" src="assets/logo.png" alt="" />
+        <div class="sp-name">Parrot<b>ModL</b></div>
+        <div class="sp-bar"><i></i></div>
+        <div class="sp-status" id="splash-status"></div>
+      </div>
+    </div>
     <div id="bg-layer"></div>
 
     <div id="titlebar">
-      <div class="tb-title">ParrotModL</div>
+      <div class="tb-brand">
+        <img src="assets/logo.png" alt="" />
+        <div class="nm">ParrotModL</div>
+      </div>
+
+      <div class="tb-nav">
+        <button id="tb-back" title="Back"></button>
+        <button id="tb-fwd" title="Forward"></button>
+      </div>
+
+      <div class="tb-route" id="tb-route"></div>
+
+      <div class="tb-spacer"></div>
+
+      <button class="tb-update" id="tb-update"></button>
+
+      <button class="tb-running" id="tb-running">
+        <i class="dot"></i>
+        <span class="nm">No instances running</span>
+      </button>
+
       <div class="tb-buttons">
-        <button id="tb-min" title="Küçült">
+        <button id="tb-min" title="Minimize">
           <svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2" /></svg>
         </button>
-        <button id="tb-max" title="Büyült">
+        <button id="tb-max" title="Maximize">
           <svg width="11" height="11" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" stroke="currentColor" stroke-width="1.2" fill="none" /></svg>
         </button>
-        <button id="tb-close" class="close" title="Kapat">
+        <button id="tb-close" class="close" title="Close">
           <svg width="11" height="11" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.2" /></svg>
         </button>
       </div>
@@ -29,29 +60,15 @@
 
     <div id="app">
       <aside id="sidebar">
-        <div class="brand">
-          <img src="assets/logo.png" alt="" />
-          <div>
-            <div class="name">Parrot<span>ModL</span></div>
-            <div class="ver" id="app-version">v1.0.0</div>
-          </div>
-        </div>
-
-        <nav class="nav" id="nav"></nav>
-
-        <div class="sidebar-spacer"></div>
-
-        <div class="sidebar-label">Hesap</div>
-        <button class="account-card" id="account-btn">
-          <div class="ph" id="acc-avatar-ph"></div>
-          <div class="meta">
-            <div class="nm" id="acc-name">Hesap yok</div>
-            <div class="ty" id="acc-type">Giriş yapmak için tıkla</div>
-          </div>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-3); flex: none">
-            <path d="M9 18l6-6-6-6" />
-          </svg>
-        </button>
+        <!-- ana sekmeler (ikon + hover ipucu) -->
+        <nav id="rail-nav"></nav>
+        <div class="rail-sep"></div>
+        <!-- son oynanan profiller -->
+        <div class="rail-recent" id="rail-recent"></div>
+        <div class="rail-spacer"></div>
+        <!-- ayarlar, en altta hesabın üstünde -->
+        <button class="rail-btn" id="rail-settings"></button>
+        <button class="rail-btn" id="rail-account"></button>
       </aside>
 
       <main id="main"><div id="view" class="view"></div></main>
@@ -60,14 +77,18 @@
     <div id="modal-root"></div>
     <div id="toasts"></div>
 
+    <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="app.js"></script>
     <script src="views/browser.js"></script>
+    <script src="views/project.js"></script>
     <script src="views/home.js"></script>
     <script src="views/profile.js"></script>
     <script src="views/discover.js"></script>
     <script src="views/skins.js"></script>
+    <script src="views/skinEditor.js"></script>
     <script src="views/screenshots.js"></script>
+    <script src="views/servers.js"></script>
     <script src="views/settings.js"></script>
     <script src="views/accounts.js"></script>
     <script src="boot.js"></script>

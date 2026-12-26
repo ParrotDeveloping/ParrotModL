@@ -41,18 +41,49 @@ async function postForm(url, data) {
 /** Step 1: ask Microsoft for a device code. */
 async function startDeviceCode(clientId) {
   if (!clientId) {
-    throw new Error(
-      'Microsoft giriş için Azure "Uygulama (istemci) kimliği" gerekli. Ayarlar > Hesap bölümünden ekleyin.'
+    const e = new Error(
+      [
+        'Microsoft ile giriş için kendi Azure uygulama kimliğin gerekiyor.',
+        '',
+        '1) Azure portalında ücretsiz bir uygulama kaydet (Kişisel Microsoft hesapları).',
+        '2) Kimlik doğrulama bölümünde "Genel istemci akışlarına izin ver" seçeneğini aç.',
+        '3) Uygulama kimliğini Ayarlar > Hesap bölümüne yapıştır.',
+        '4) Minecraft ile giriş için Mojang’in onay formunu doldur.',
+        '',
+        'Onay gelene kadar çevrimdışı hesapla oynayabilirsin.',
+      ].join('\n')
     );
+    e.code = 'NO_CLIENT_ID';
+    throw e;
   }
   const { status, json, text } = await postForm(DEVICE_CODE_URL, { client_id: clientId, scope: SCOPE });
   if (status !== 200 || !json.device_code) {
-    throw new Error('Microsoft cihaz kodu alınamadı: ' + (json.error_description || text.slice(0, 200)));
+    const desc = json.error_description || text.slice(0, 200);
+    /* Birinci taraf (Microsoft'a ait) bir kimlik girilmişse onay hiç verilmiyor. */
+    if (/first party/i.test(desc)) {
+      const e = new Error(
+        'Bu uygulama kimliği Microsoft’un kendi uygulamalarından birine ait; ' +
+          'kullanıcı onayı verilemiyor. Ayarlar > Hesap bölümüne kendi Azure uygulama kimliğini gir.'
+      );
+      e.code = 'NO_CLIENT_ID';
+      throw e;
+    }
+    throw new Error('Microsoft cihaz kodu alınamadı: ' + desc);
   }
+  const uri = json.verification_uri || 'https://www.microsoft.com/link';
+  /**
+   * Kodu elle yazdırmamak için doğrudan onay sayfasına götüren adres.
+   * Microsoft bazen verification_uri_complete dönüyor; dönmediğinde kodu
+   * ?otc= ile kendimiz ekliyoruz (cihaz akışının belgelenmiş parametresi).
+   */
+  const uriComplete =
+    json.verification_uri_complete ||
+    (json.user_code ? uri + '?otc=' + encodeURIComponent(json.user_code) : uri);
   return {
     deviceCode: json.device_code,
     userCode: json.user_code,
-    verificationUri: json.verification_uri || 'https://microsoft.com/link',
+    verificationUri: uri,
+    verificationUriComplete: uriComplete,
     expiresIn: json.expires_in,
     interval: json.interval || 5,
     message: json.message,

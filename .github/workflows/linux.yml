@@ -1,0 +1,64 @@
+name: Linux
+on:
+  push:
+    branches: [linux]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && node node_modules/electron/install.js
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libgtk-3-0t64 libgbm1 libasound2t64 libxss1
+      - name: Arka uç testleri
+        run: |
+          xvfb-run -a ./node_modules/.bin/electron test/backend-test.js --no-sandbox 2>&1 | grep -E "FAIL|test geçti" -A4
+          xvfb-run -a ./node_modules/.bin/electron test/linux/update-check.js --no-sandbox 2>&1 | grep GUNCELLEME_TESTI -A6
+      - run: npm run dist:linux
+      - run: ls -la dist-linux && sha256sum dist-linux/ParrotModL-Linux-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist-linux/ParrotModL-Linux-*
+          compression-level: 0
+  dene:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-24.04, ubuntu-22.04] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: app }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libnss3 libgbm1 libxss1 libgl1-mesa-dri libegl1 x11-apps imagemagick
+      - name: Normal açılış (test bayrağı yok)
+        run: |
+          chmod +x app/*.AppImage
+          echo "userns kisiti: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)"
+          dpkg -l | grep -i libfuse2 || echo "libfuse2 yok"
+          xvfb-run -a -s "-screen 0 1400x900x24" sh -c './app/*.AppImage > acilis.log 2>&1 & sleep 15; import -window root acilis.png; pgrep -af parrotmodl-bin | head -3; pkill -f parrotmodl-bin; true'
+          tail -20 acilis.log; ls ~/.config | grep -i parrot; ls -a ~ | grep parrotmodl
+      - name: tar.gz açılışı
+        run: |
+          mkdir t && tar -xzf app/*.tar.gz -C t --strip-components=1 && ls -la t | grep -i "parrotmodl\|chrome-sandbox"
+          xvfb-run -a sh -c './t/parrotmodl > tar.log 2>&1 & sleep 10; pgrep -c parrotmodl-bin; pkill -f parrotmodl-bin; true'; tail -5 tar.log
+      - name: Uygulama denemesi
+        run: |
+          mkdir -p shots
+          LIBGL_ALWAYS_SOFTWARE=1 PARROTMODL_PROBE=$PWD/test/linux/app-check.js PARROTMODL_PROBE_SHOTS=$PWD/shots xvfb-run -a -s "-screen 0 1400x900x24 +extension GLX" timeout 1500 ./app/*.AppImage > probe.log 2>&1 || true
+          grep PROBE_ probe.log | sed 's/^PROBE_RESULT //' | (python3 -m json.tool --no-ensure-ascii || tail -30 probe.log)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sonuc-${{ matrix.os }}
+          path: |
+            *.log
+            *.png
+            shots

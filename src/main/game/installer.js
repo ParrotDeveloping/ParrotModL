@@ -16,8 +16,21 @@ const javaMgr = require('./java');
  * @param {object} settings
  * @param {(p:{stage:string,percent:number,detail?:string})=>void} onProgress
  */
-async function prepare(profile, settings, onProgress = () => {}) {
+async function prepare(profile, settings, onProgress = () => {}, opts = {}) {
   const report = (stage, percent, detail) => onProgress({ stage, percent: Math.max(0, Math.min(100, percent)), detail });
+  /**
+   * Hazırlık dakikalarca sürebiliyor (indirme + loader kurulumu). Kullanıcı
+   * "durdur"a bastığında burası da durmalı; yoksa hazırlık bitince oyun yine
+   * açılıyordu. Her uzun adımın başında ve her indirme görevinden önce bakıyoruz.
+   */
+  const isCancelled = typeof opts.isCancelled === 'function' ? opts.isCancelled : () => false;
+  const ck = () => {
+    if (!isCancelled()) return;
+    const e = new Error('Başlatma iptal edildi.');
+    e.cancelled = true;
+    throw e;
+  };
+  ck();
 
   report('Sürüm bilgileri alınıyor', 2);
   const vanillaJson = await mojang.getVersionJson(profile.mcVersion);
@@ -30,6 +43,8 @@ async function prepare(profile, settings, onProgress = () => {}) {
     (p) => report(p.stage, 5 + (p.percent || 0) * 0.08)
   );
 
+  ck();
+
   // 1) loader install
   let versionIdToLaunch = profile.mcVersion;
   if (profile.loader && profile.loader !== 'vanilla') {
@@ -40,10 +55,13 @@ async function prepare(profile, settings, onProgress = () => {}) {
         mcVersion: profile.mcVersion,
         loaderVersion: profile.loaderVersion,
         javaPath: java.path,
+        isCancelled,
       },
       (msg) => report(`${profile.loader}: ${msg}`, 16)
     );
   }
+
+  ck();
 
   // 2) resolve merged version json
   report('Sürüm dosyaları çözümleniyor', 22);
@@ -70,6 +88,7 @@ async function prepare(profile, settings, onProgress = () => {}) {
 
   report('Dosyalar indiriliyor', 30);
   const tasks = all.map((d) => async () => {
+    ck(); // iptal edildiyse kalan dosyalara hiç başlama
     try {
       await net.download(d, (n) => {
         done += n;
@@ -88,6 +107,8 @@ async function prepare(profile, settings, onProgress = () => {}) {
     }
   });
   await net.pool(tasks, concurrency);
+
+  ck();
 
   // 5) natives
   report('Native kütüphaneler açılıyor', 88);
@@ -115,6 +136,21 @@ async function prepare(profile, settings, onProgress = () => {}) {
 
 async function extractNatives(natives, dir) {
   fs.mkdirSync(dir, { recursive: true });
+  // aynı native jar'lar zaten açıldıysa zip'leri her açılışta yeniden okuma
+  const stampFile = path.join(dir, '.pml-natives.json');
+  const stamp = JSON.stringify(
+    natives.map((n) => {
+      try {
+        const st = fs.statSync(n.file);
+        return [n.file, st.size, Math.round(st.mtimeMs)];
+      } catch {
+        return [n.file, 0, 0];
+      }
+    })
+  );
+  try {
+    if (fs.readFileSync(stampFile, 'utf8') === stamp) return;
+  } catch {}
   for (const n of natives) {
     if (!fs.existsSync(n.file)) continue;
     let zip;
@@ -137,6 +173,9 @@ async function extractNatives(natives, dir) {
       } catch {}
     }
   }
+  try {
+    fs.writeFileSync(stampFile, stamp);
+  } catch {}
 }
 
 async function materializeLegacyAssets(assetPlan, profile) {
@@ -158,13 +197,30 @@ async function materializeLegacyAssets(assetPlan, profile) {
 }
 
 /** Build the full java command line. */
-function buildCommand(prepared, profile, account, settings) {
+function buildCommand(prepared, profile, account, settings, launchOpts = {}) {
   const { version, clientJar, classpath, nativesDir, assetIndexId, legacyAssets } = prepared;
   const gameDir = P.instance(profile.id);
   fs.mkdirSync(gameDir, { recursive: true });
 
-  const cp = [...classpath, clientJar].filter((f, i, a) => a.indexOf(f) === i && fs.existsSync(f));
   const sep = process.platform === 'win32' ? ';' : ':';
+
+  /**
+   * Forge/NeoForge 1.17+ oyunu BootstrapLauncher ile açar ve vanilla client jar'ını
+   * kendi modül sistemiyle yükler. Aynı dosya bir de -classpath ile verilirse Java
+   * Modül Sistemi onu iki kez görür ve şu hatayla anında çöker:
+   *   ResolutionException: Modules minecraft and _1_21_1 export package ...
+   * Bu yüzden bootstrap tabanlı sürümlerde client jar classpath'e eklenmez.
+   */
+  /*
+   * Ana sınıf adı sürümden sürüme değişiyor:
+   *   Forge 1.17–1.20.1 / NeoForge : cpw.mods.bootstraplauncher.BootstrapLauncher
+   *   Forge 1.20.2 ve sonrası      : net.minecraftforge.bootstrap.ForgeBootstrap
+   * Yalnız ilkini aramak yeni Forge sürümlerinde client jar'ı classpath'e
+   * sokuyordu; ikisini birden tanıyoruz.
+   */
+  const usesBootstrap = /bootstraplauncher|forgebootstrap/i.test(String(version.mainClass || ''));
+  const cpEntries = usesBootstrap ? [...classpath] : [...classpath, clientJar];
+  const cp = cpEntries.filter((f, i, a) => a.indexOf(f) === i && fs.existsSync(f));
 
   const memory = profile.memoryMb || settings.memoryMb || 4096;
   const width = profile.width || settings.width || 1280;
@@ -228,7 +284,6 @@ function buildCommand(prepared, profile, account, settings) {
     .split(/\s+/)
     .filter(Boolean);
   userJvm.push(...extra);
-
   const finalJvm = jvmArgs.map(subst).concat(userJvm);
   if (!finalJvm.some((a) => a === '-cp' || a === '-classpath')) {
     finalJvm.push('-cp', vars.classpath);
@@ -241,16 +296,65 @@ function buildCommand(prepared, profile, account, settings) {
   if ((profile.fullscreen ?? settings.fullscreen) === true && !finalGame.includes('--fullscreen')) {
     finalGame.push('--fullscreen');
   }
-  if (profile.quickPlayServer) {
+  /**
+   * Doğrudan bir dünyaya/sunucuya girme (1.20+ QuickPlay). Dünya seçilmişse
+   * sunucu ayarı yok sayılır — ikisi aynı anda verilemez.
+   */
+  if (launchOpts.world) {
+    finalGame.push('--quickPlaySingleplayer', launchOpts.world);
+  } else if (profile.quickPlayServer) {
     finalGame.push('--quickPlayMultiplayer', profile.quickPlayServer);
   }
 
   const mainClass = version.mainClass || 'net.minecraft.client.main.Main';
-  return {
-    javaPath: settings.showConsole ? prepared.java.path : javaMgr.windowless(prepared.java.path),
-    args: [...finalJvm, mainClass, ...finalGame],
-    cwd: gameDir,
-  };
+  const javaPath = settings.showConsole ? prepared.java.path : javaMgr.windowless(prepared.java.path);
+
+  /**
+   * Windows'ta Java'nın @argfile okuyucusu dosyayı UTF-8 değil, sistemin ANSI
+   * kod sayfasıyla çözer (Türkçe Windows'ta cp1254). Kullanıcı adında Türkçe
+   * karakter varsa — C:\Users\Ömer\AppData\Roaming\.parrotmodl\... — UTF-8
+   * yazdığımız her yol bozulur, classpath'teki hiçbir jar bulunamaz ve oyun
+   * "Could not find or load main class" ile hiç açılmadan düşer.
+   *
+   * Çözüm: classpath'i komut satırına değil CLASSPATH ortam değişkenine
+   * koymak. Ortam bloğu Windows'a UTF-16 olarak geçtiği için kodlama sorunu
+   * yoktur. Java -cp verilmediğinde java.class.path'i CLASSPATH'ten doldurur,
+   * bu yüzden classpath'i okuyan Forge/NeoForge BootstrapLauncher da doğru
+   * çalışır. Yan fayda: komut satırı ~1500 karaktere düşer, argfile'a çoğu
+   * zaman hiç gerek kalmaz.
+   */
+  const ENV_LIMIT = 30000; // Windows'ta tek ortam değişkeni en fazla 32767 karakter
+  const env = {};
+  let cmdJvm = finalJvm;
+  if (process.platform === 'win32' && vars.classpath.length < ENV_LIMIT) {
+    cmdJvm = stripClasspath(finalJvm);
+    env.CLASSPATH = vars.classpath;
+  }
+
+  const allArgs = [...cmdJvm, mainClass, ...finalGame];
+  /* Günlükte ve testlerde komutun tamamı görünsün: rawArgs classpath'i de içerir. */
+  const rawArgs = [...finalJvm, mainClass, ...finalGame];
+
+  /**
+   * Windows'ta tek bir komut satırı en fazla 8191 karakter olabilir. Modlu bir
+   * profilde sadece -classpath bile rahatça 15.000 karakteri geçtiği için komut
+   * reddedilir ve oyun hiç açılmaz. Java 9+ bunun için @argfile destekler:
+   * argümanları bir metin dosyasına yazıp Java'ya sadece dosya yolunu veririz.
+   * Java 8 bunu desteklemediğinden (1.16 ve öncesi) orada eski yöntem kalır.
+   */
+  const commandLength = javaPath.length + allArgs.reduce((n, a) => n + a.length + 3, 0);
+  const canUseArgFile = (prepared.java.major || 8) >= 9;
+  /* Yukarıdaki kodlama tuzağı: Windows'ta ASCII dışı karakter içeren bir
+   * argümanı argfile'a yazamayız, doğrudan geçmek zorundayız. */
+  const argFileSafe = process.platform !== 'win32' || allArgs.every((a) => !/[^\x20-\x7e]/.test(a));
+
+  if (canUseArgFile && commandLength > 6000 && argFileSafe) {
+    const argFile = path.join(gameDir, 'launcher_args.txt');
+    fs.writeFileSync(argFile, allArgs.map(quoteArgFile).join('\n'), 'utf8');
+    return { javaPath, args: ['@' + argFile], cwd: gameDir, argFile, rawArgs, env };
+  }
+
+  return { javaPath, args: allArgs, cwd: gameDir, rawArgs, env };
 
   function collectArg(a, out, feats) {
     if (typeof a === 'string') return out.push(a);
@@ -261,4 +365,29 @@ function buildCommand(prepared, profile, account, settings) {
   }
 }
 
-module.exports = { prepare, buildCommand };
+/**
+ * Java @argfile biçimi: her satır bir argüman. Java satırı boşluklardan böler ve
+ * ters eğik çizgiyi kaçış karakteri sayar; Windows yolları buna takılır. Bu yüzden
+ * her argümanı tırnak içine alıp ters eğik çizgileri ikiliyoruz.
+ */
+/** -cp / -classpath bayrağını ve onu izleyen değeri listeden çıkarır. */
+function stripClasspath(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-cp' || a === '-classpath' || a === '--class-path') {
+      i++; // değerini de atla
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+function quoteArgFile(arg) {
+  const s = String(arg);
+  if (/^[A-Za-z0-9._:=/@+-]+$/.test(s)) return s;
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
+
+module.exports = { prepare, buildCommand, quoteArgFile, stripClasspath };
