@@ -19,6 +19,9 @@ module.exports = {
   files: ['src/**/*', 'package.json', '!**/*.map'],
   asar: true,
   publish: null,
+  // Statik AppImage çalıştırıcısı: eskisi libfuse2 istiyor, Arch ve yeni
+  // Ubuntu'da o kurulu gelmediği için uygulama hiç açılmıyordu
+  toolsets: { appimage: '1.0.3' },
   npmRebuild: false,
   extraMetadata: { version: VERSION, desktopName: 'parrotmodl.desktop' },
   linux: {

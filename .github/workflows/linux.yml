@@ -24,41 +24,41 @@ jobs:
           name: linux
           path: dist-linux/ParrotModL-Linux-*
           compression-level: 0
-  dene:
+  ubuntu:
     needs: build
     strategy:
       fail-fast: false
       matrix: { os: [ubuntu-24.04, ubuntu-22.04] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: linux, path: app }
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libnss3 libgbm1 libxss1 libgl1-mesa-dri libegl1 x11-apps imagemagick
-      - name: Normal açılış (test bayrağı yok)
-        run: |
-          chmod +x app/*.AppImage
-          echo "userns kisiti: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)"
-          dpkg -l | grep -i libfuse2 || echo "libfuse2 yok"
-          xvfb-run -a -s "-screen 0 1400x900x24" sh -c './app/*.AppImage > acilis.log 2>&1 & sleep 15; import -window root acilis.png; pgrep -af parrotmodl-bin | head -3; pkill -f parrotmodl-bin; true'
-          tail -20 acilis.log; ls ~/.config | grep -i parrot; ls -a ~ | grep parrotmodl
-      - name: tar.gz açılışı
-        run: |
-          mkdir t && tar -xzf app/*.tar.gz -C t --strip-components=1 && ls -la t | grep -i "parrotmodl\|chrome-sandbox"
-          xvfb-run -a sh -c './t/parrotmodl > tar.log 2>&1 & sleep 10; pgrep -c parrotmodl-bin; pkill -f parrotmodl-bin; true'; tail -5 tar.log
-      - name: Uygulama denemesi
-        run: |
-          mkdir -p shots
-          LIBGL_ALWAYS_SOFTWARE=1 PARROTMODL_PROBE=$PWD/test/linux/app-check.js PARROTMODL_PROBE_SHOTS=$PWD/shots xvfb-run -a -s "-screen 0 1400x900x24 +extension GLX" timeout 1500 ./app/*.AppImage > probe.log 2>&1 || true
-          grep PROBE_ probe.log | sed 's/^PROBE_RESULT //' | (python3 -m json.tool --no-ensure-ascii || tail -30 probe.log)
+          sudo apt-get install -y -qq xvfb libnss3 libgbm1 libxss1 libgl1-mesa-dri libegl1 imagemagick >/dev/null
+      - run: bash test/linux/run.sh app
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: sonuc-${{ matrix.os }}
-          path: |
-            *.log
-            *.png
-            shots
+        with: { name: "sonuc-${{ matrix.os }}", path: "*.log\nlog-*.txt\nshots" }
+  arch:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    container:
+      image: archlinux:latest
+      options: --privileged --shm-size=2g
+    steps:
+      - run: |
+          pacman -Syu --noconfirm --needed git gtk3 nss alsa-lib mesa xorg-server-xvfb imagemagick python fuse3 ttf-dejavu procps-ng >/dev/null 2>&1
+          cat /etc/os-release | head -1; pacman -Q fuse2 jre-openjdk 2>&1; uname -r
+          useradd -m oyuncu
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: app }
+      - run: chown -R oyuncu . && su oyuncu -c "bash test/linux/run.sh app"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sonuc-arch, path: "*.log\nlog-*.txt\nshots" }
