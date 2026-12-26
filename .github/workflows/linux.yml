@@ -52,11 +52,17 @@ jobs:
     steps:
       - run: |
           pacman -Syu --noconfirm --needed git gtk3 nss alsa-lib mesa xorg-server-xvfb imagemagick python fuse3 ttf-dejavu procps-ng >/dev/null 2>&1
-          cat /etc/os-release | head -1; pacman -Q fuse2 jre-openjdk 2>&1; uname -r
+          cat /etc/os-release | head -1; pacman -Q fuse2 jre-openjdk 2>&1 || true; uname -r
           useradd -m oyuncu
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: linux, path: app }
+      - name: fuse3 olmadan
+        run: |
+          chown -R oyuncu .; chmod +x app/*.AppImage
+          mv /usr/bin/fusermount3 /usr/bin/f3; mv /usr/bin/fusermount /usr/bin/f2 2>/dev/null || true
+          su oyuncu -c "timeout 10 ./app/*.AppImage" 2>&1 | head -8 || true
+          mv /usr/bin/f3 /usr/bin/fusermount3; mv /usr/bin/f2 /usr/bin/fusermount 2>/dev/null || true
       - run: chown -R oyuncu . && su oyuncu -c "bash test/linux/run.sh app"
         shell: bash
       - uses: actions/upload-artifact@v4
