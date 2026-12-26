@@ -1,0 +1,31 @@
+name: Linux update
+on:
+  push:
+    branches: [linux]
+    paths: [test/linux/real-update.js, .github/workflows/linux-update.yml]
+permissions:
+  contents: read
+jobs:
+  arch:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    container: { image: "archlinux:latest", options: "--privileged --shm-size=2g" }
+    steps:
+      - run: |
+          pacman -Syu --noconfirm --needed git curl gtk3 nss alsa-lib mesa xorg-server-xvfb fuse3 ttf-dejavu procps-ng >/dev/null 2>&1
+          useradd -m oyuncu
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          url=$(curl -s "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=50" | grep -o 'https://[^"]*linux-v[^"]*AppImage' | head -1)
+          mkdir "u y" && curl -sL "$url" -o "u y/Parrot.AppImage"
+          printf 'eski' >> "u y/Parrot.AppImage"; chmod +x "u y/Parrot.AppImage"; chown -R oyuncu .
+          echo "once : $(sha256sum "u y/Parrot.AppImage" | cut -c1-20) ino $(stat -c %i "u y/Parrot.AppImage")"
+          cat > d.sh <<'S'
+          export DISPLAY=:77; Xvfb :77 -screen 0 1400x900x24 >/dev/null 2>&1 & sleep 2
+          PARROTMODL_FAKE_VERSION=1.0.0 PARROTMODL_PROBE=$PWD/test/linux/real-update.js timeout 120 "./u y/Parrot.AppImage" 2>&1 | grep PROBE_
+          pkill -x parrotmodl-bin; sleep 2
+          echo "sonra: $(sha256sum "u y/Parrot.AppImage" | cut -c1-20) $(stat -c '%A ino %i' "u y/Parrot.AppImage")"; ls -a "u y"
+          ( "./u y/Parrot.AppImage" >/dev/null 2>&1 & ) ; sleep 12; echo "yeni surum acildi, surec: $(pgrep -xc parrotmodl-bin)"; pkill -x parrotmodl-bin; true
+          S
+          sed -i 's/^          //' d.sh; su oyuncu -c "bash d.sh"
